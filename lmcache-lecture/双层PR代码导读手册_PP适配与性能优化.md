@@ -12,48 +12,49 @@
 | 分组 | 个人 Fork 仓库 | PR 链接 | Commit 数 | 定位说明 |
 | --- | --- | --- | :---: | --- |
 | **第一组：LMCache 适配双机 PP** | `Dancekey/LMCache` | [LMCache#1](https://github.com/Dancekey/LMCache/pull/1) | 4 | 跨机 Stage-Local PP 拓扑分支、单写选举、独立 Namespace、ZMQ 错误帧、可选 `Borrow` 生命周期与 STORE 延迟放块对账 |
-| **第一组：LMCache 适配双机 PP** | `Dancekey/LMCache-Ascend` | [LMCache-Ascend#1](https://github.com/Dancekey/LMCache-Ascend/pull/1) | 2 | 昇腾 NPU 下发块索引（`block_ids`）主机锁页内存（`pin_memory`）异步 DMA 适配与自动挂载钩子 |
-| **第二组：LMCache PP 性能优化** | `Dancekey/LMCache` | [LMCache#2](https://github.com/Dancekey/LMCache/pull/2) | 5 | `LOOKUP` 与 `STATUS` 合并一次返回、单端见 `0` 短路放行、PP1 写卡后台流导出 IPC Event、PP0 按批清理、空步唤醒门铃 |
+| **第一组：LMCache 适配双机 PP** | `Dancekey/LMCache-Ascend` | [LMCache-Ascend#1](https://github.com/Dancekey/LMCache-Ascend/pull/1) | 1 | 昇腾 NPU 下发块索引（`block_ids`）主机锁页内存（`pin_memory`）异步 DMA 适配与注册自动挂载钩子（已剔除早期废弃过渡文件） |
+| **第二组：LMCache PP 性能优化** | `Dancekey/LMCache` | [LMCache#2](https://github.com/Dancekey/LMCache/pull/2) | 6 | `LOOKUP` 与 `STATUS` 合并一次返回、单端见 `0` 短路放行、ZMQ 出站分批配额、PP1 写卡后台流导出 IPC Event、PP0 按批清理、空步唤醒门铃 |
 | **第二组：LMCache PP 性能优化** | `Dancekey/vllm` | [vllm#2](https://github.com/Dancekey/vllm/pull/2) | 3 | 配合 LMCache 查询/唤醒的三项引擎侧优化：NPU 前向等待期提前收请求发 `LOOKUP`、步尾 20ms 二次挑选、PP2 纯空步不占槽与查询唤醒 |
 | **第二组：LMCache PP 性能优化** | `Dancekey/vllm-ascend` | [vllm-ascend#2](https://github.com/Dancekey/vllm-ascend/pull/2) | 1 | `MultiConnector` 并列挂载 LMCache + Mooncake 时的 `is_idle_pp_step()` 配套空步判定接口（仅 4 行） |
 
 ---
 
-## 二、全功能速览与跨仓 Commit 绑定对照表（共 8 个功能单元）
+## 二、全功能速览与跨仓 Commit 绑定对照表（共 9 个功能单元）
 
 > 凡标有 **🔗 绑定** 的功能单元，表示由多个 Commit（同仓前后衔接或跨仓库上下游调用）共同组成一个闭环功能，建议按表中顺序连起来看：
 
-### 2.1 第一组功能速览：LMCache 适配双机 PP（2 个绑定功能组，覆盖全部 6 笔适配 Commit）
+### 2.1 第一组功能速览：LMCache 适配双机 PP（2 个绑定功能组，覆盖全部 5 笔适配 Commit）
 
 | 功能组编号与名称 | 绑定类型 | 绑定的 Commit 组合（点击直达 GitHub 单笔 Diff） | 这一组绑在一起完成了什么事？ |
 | --- | --- | --- | --- |
-| **功能组 A-1**<br>双机 Stage-Local PP 拓扑路由、独立 Namespace 与昇腾块索引锁页 | **🔗 跨两仓 4 笔绑定**<br>（`LMCache` + `LMCache-Ascend`） | 1. `LMCache#1` C1 [`af96748a`](https://github.com/Dancekey/LMCache/pull/1/commits/af96748a692f6a6344b6088a493999df24948064)（抽拓扑策略钩子 + `MultiConnector` 补块号）<br>2. `LMCache#1` C2 [`dd050819`](https://github.com/Dancekey/LMCache/pull/1/commits/dd0508190bb06a79ec049697a33a6e8ef017b2b8)（跨机 Stage-Local PP 分支 + 单写选举 + SHA-256 Namespace + 留出设备 Context 钩子）<br>3. `LMCache-Ascend#1` C1 [`8c494547`](https://github.com/Dancekey/LMCache-Ascend/pull/1/commits/8c494547f2887505cd8bb9a524b866fd9f1c6f7f)（实现昇腾 `PinnedNpuCacheContext` 锁页拷贝 `block_ids`）<br>4. `LMCache-Ascend#1` C2 [`ac1e4c73`](https://github.com/Dancekey/LMCache-Ascend/pull/1/commits/ac1e4c73bc3115d3b6b2179da31d9ccb4ebed28e)（挂入 `LMCache#1` C2 留出的注册钩子自动生效） | 从 vLLM 获取 PP 拓扑走跨机 Stage-Local 分支：两边各自以本实例首卡做唯一 STORE 源、16 张卡共享读取，用 SHA-256 编码隔离阶段 Namespace，并在昇腾侧自动给 `block_ids` 开启锁页异步 DMA |
+| **功能组 A-1**<br>双机 Stage-Local PP 拓扑路由、独立 Namespace 与昇腾块索引锁页 | **🔗 跨两仓 3 笔绑定**<br>（`LMCache` + `LMCache-Ascend`） | 1. `LMCache#1` C1 [`af96748a`](https://github.com/Dancekey/LMCache/pull/1/commits/af96748a692f6a6344b6088a493999df24948064)（抽拓扑策略钩子 + `MultiConnector` 补块号）<br>2. `LMCache#1` C2 [`dd050819`](https://github.com/Dancekey/LMCache/pull/1/commits/dd0508190bb06a79ec049697a33a6e8ef017b2b8)（跨机 Stage-Local PP 分支 + 单写选举 + SHA-256 Namespace + 留出设备 Context 钩子）<br>3. `LMCache-Ascend#1` C1 [`6f46ec24`](https://github.com/Dancekey/LMCache-Ascend/pull/1/commits/6f46ec24a34e3c04f2b4788a6359eaa692019ebb)（实现昇腾 `PinnedNpuCacheContext` 锁页拷贝 `block_ids` 并自动挂入注册钩子） | 从 vLLM 获取 PP 拓扑走跨机 Stage-Local 分支：两边各自以本实例首卡做唯一 STORE 源、16 张卡共享读取，用 SHA-256 编码隔离阶段 Namespace，并在昇腾侧自动给 `block_ids` 开启锁页异步 DMA |
 | **功能组 A-2**<br>可选 `Borrow` 流绑定读保护（替代固定 `TTLLock`）与异步 STORE 延迟放块对账 | **🔗 同仓上下游 2 笔绑定**<br>（`LMCache#1`） | 1. `LMCache#1` C3 [`6968ceb8`](https://github.com/Dancekey/LMCache/pull/1/commits/6968ceb8fe833693c170d09d7a8ec1d24465e82a)（**造底座**：实现 `borrow_read` 借用底座 + Connector `_delay_free_req_ids` 延迟放块白名单对账）<br>2. `LMCache#1` C4 [`74d230f3`](https://github.com/Dancekey/LMCache/pull/1/commits/74d230f34e68cacca2b99c6ac241dfd3a875c091)（**接进流**：默认保留 `legacy` TTL 锁；可选 `transfer_borrow` 下 `LOOKUP` 不提前占锁，`RETRIEVE` 时挂载到搬运流用完才放，失源安全重算） | 提供一套与设备实际传输完成事件绑定的可选 `Borrow` 读取生命周期策略（不强制替代默认 `legacy` TTL 锁），并修正通用 MP 异步 STORE 完成上报与显存块回收的对账契约 |
 
-### 2.2 第二组功能速览：围绕 LMCache PP 的性能优化（6 个功能组，覆盖全部 9 笔优化 Commit）
+### 2.2 第二组功能速览：围绕 LMCache PP 的性能优化（7 个功能组，覆盖全部 10 笔优化 Commit）
 
 | 功能组编号与名称 | 绑定类型 | 绑定的 Commit 组合（点击直达 GitHub 单笔 Diff） | 优化了什么实测现象？ |
 | --- | --- | --- | --- |
-| **功能组 B-1**<br>PP 查询快路径（`LOOKUP` 与 `STATUS` 合并一次返回 + 单端见 `0` 立即短路） | **🔗 同仓递进 2 笔绑定**<br>（`LMCache#2`） | 1. `LMCache#2` C1 [`130aecd3`](https://github.com/Dancekey/LMCache/pull/2/commits/130aecd3089c63bfe84771c16db0cdfe3600d2d0)（新增 `lookup_with_result` 把 `LOOKUP` 和 `STATUS` 放一起返回，省去第 2 趟往返，单独成笔方便商榷）<br>2. `LMCache#2` C2 [`7c5b1c55`](https://github.com/Dancekey/LMCache/pull/2/commits/7c5b1c551238e133b4ce1fd365f4696ce1a7eb53)（PP rank 0 或 1 只要有一端返回 `0`，不等对端直接推入本地计算队列） | 解决 `LOOKUP` 卡在 `EngineCore` 发车关键路径上导致请求进不了计算环节的问题：两趟往返压成一趟（中位仅 `5.9ms`，少错失一轮调度发车），零命中时免去对端跨机空等 |
-| **功能组 B-2**<br>PP1 写卡后台辅助流异步导出 IPC Event + 非写卡跳 Event | 独立单笔<br>（`LMCache#2`） | `LMCache#2` C3 [`8a01a66d`](https://github.com/Dancekey/LMCache/pull/2/commits/8a01a66dde35b1a67a99223f16c4d8aec263714f) | **消除必现 160ms 卡点**：PP1 写卡（16 号卡）Worker 主线程调 `export_event` 持 GIL 同步干等前序计算完成（累计卡 `11.71s → 0.51s`，写入步 **P90 `160.33ms → 1.97ms`**） |
-| **功能组 B-3**<br>PP0 批量写缓存按 Batch 清理一次在途任务 | 独立单笔<br>（`LMCache#2`） | `LMCache#2` C4 [`6362804a`](https://github.com/Dancekey/LMCache/pull/2/commits/6362804acc6d9144ee51cb454c2f6c083c88e635) | 消除 PP0 写卡单 Batch 交多条 STORE 时对 `_inflight_stores` 做 $O(N \times M)$ 重复硬件状态查询（单批提交 P90 降 `0.51ms`） |
-| **功能组 B-4**<br>模型前向等待空档并发接纳新请求并提前发 `LOOKUP` | 跨仓调用配合<br>（`vllm#2` 触发 LMCache `eager_prefetch`） | `vllm#2` C1 [`afebc4fd`](https://github.com/Dancekey/vllm/pull/2/commits/afebc4fd0df39e6876f3f3793fc7a246872aabd1) | **消除高并发必现空窗**：NPU 算一步（300~600ms）期间 `EngineCore` 不接纳新请求、等算完才一口气塞队列发 `LOOKUP` 导致 100% 错失下一班车的现象 |
-| **功能组 B-5**<br>调度器步尾 20ms 等待内联 `LOOKUP` 回包二次挑选 | **🔗 跨仓依赖 `B-1`**<br>（`vllm#2` 依赖 `LMCache#2` C1） | `vllm#2` C2 [`1c67d158`](https://github.com/Dancekey/vllm/pull/2/commits/1c67d158bf1d96577be17d1220d8478ac9b45298)（直接读取 `LMCache#2` C1 的 `_inline_lookup_urls` 与 `_unacked_lookups`） | 消除本步算力预算未用满时，队头请求因内联 `LOOKUP` 刚差几毫秒在路上就被跳过、发走半空 batch 的现象 |
-| **功能组 B-6**<br>PP2 异步调度「纯空步」不占流水槽位 + 查询回包瞬间唤醒 | **🔗 跨三仓 3 笔强绑定**<br>（`LMCache` + `vllm` + `vllm-ascend`） | 1. `LMCache#2` C5 [`a8377082`](https://github.com/Dancekey/LMCache/pull/2/commits/a8377082d7b313b8578fafc5906487b14403a6e6)（LMCache 提供 `set_pp_lookup_wakeup` 门铃与 `is_idle_pp_step`）<br>2. `vllm-ascend#2` C1 [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce)（兄弟 `MooncakeConnector` 提供 `is_idle_pp_step`）<br>3. `vllm#2` C3 [`cc10be35`](https://github.com/Dancekey/vllm/pull/2/commits/cc10be358aab20cdae184e03275e11691dd339e8)（`EngineCore` 拦截纯空步留出 PP 槽位，等门铃一响 1ms 内重排发车） | 消除查询回包只需 `5.9ms`，但因 PP2 异步调度把 0-token 空步塞进流水槽位或死等几百 ms 旧 batch，导致回包在内存躺 `902ms` 才被消费的现象 |
+| **功能组 B-1**<br>PP 查询快路径（`LOOKUP` 与 `STATUS` 合并一次返回 + 单端见 `0` 立即短路） | **🔗 同仓递进 2 笔绑定**<br>（`LMCache#2`） | 1. `LMCache#2` C1 [`ce86a164`](https://github.com/Dancekey/LMCache/pull/2/commits/ce86a1648ffa0eae6508b2d0c53d023062c62083)（新增 `lookup_with_result` 把 `LOOKUP` 和 `STATUS` 放一起返回，省去第 2 趟往返，单独成笔方便商榷）<br>2. `LMCache#2` C2 [`8bb646c5`](https://github.com/Dancekey/LMCache/pull/2/commits/8bb646c5f63e8fe653f1f403c069fb1da6a262ab)（PP rank 0 或 1 只要有一端返回 `0`，不等对端直接推入本地计算队列） | 解决 `LOOKUP` 卡在 `EngineCore` 发车关键路径上导致请求进不了计算环节的问题：两趟往返压成一趟（中位仅 `5.9ms`，少错失一轮调度发车），零命中时免去对端跨机空等 |
+| **功能组 B-2**<br>ZMQ 客户端出站分批配额防收包饥饿 | 独立单笔<br>（`LMCache#2`） | `LMCache#2` C3 [`b635254b`](https://github.com/Dancekey/LMCache/pull/2/commits/b635254bba1fccf1fd99ab8b2fbc9514a56bf7d4) | 解决高并发突发积压时，客户端单线程 `ClientPollingLoop` 无限发空队列导致网卡中已到达的 `LOOKUP` 回包迟迟轮不到接收（读饥饿）的问题 |
+| **功能组 B-3**<br>PP1 写卡后台辅助流异步导出 IPC Event + 非写卡跳 Event | 独立单笔<br>（`LMCache#2`） | `LMCache#2` C4 [`b2f8df10`](https://github.com/Dancekey/LMCache/pull/2/commits/b2f8df10bc98b8eb9cee7ae15ae5f024c82fd1fa) | **消除必现 160ms 卡点**：PP1 写卡（16 号卡）Worker 主线程调 `export_event` 持 GIL 同步干等前序计算完成（累计卡 `11.71s → 0.51s`，写入步 **P90 `160.33ms → 1.97ms`**） |
+| **功能组 B-4**<br>PP0 批量写缓存按 Batch 清理一次在途任务 | 独立单笔<br>（`LMCache#2`） | `LMCache#2` C5 [`467b5605`](https://github.com/Dancekey/LMCache/pull/2/commits/467b56056f3824a91da7fd4c63562dee1097dcd0) | 消除 PP0 写卡单 Batch 交多条 STORE 时对 `_inflight_stores` 做 $O(N \times M)$ 重复硬件状态查询（单批提交 P90 降 `0.51ms`） |
+| **功能组 B-5**<br>模型前向等待空档并发接纳新请求并提前发 `LOOKUP` | 跨仓调用配合<br>（`vllm#2` 触发 LMCache `eager_prefetch`） | `vllm#2` C1 [`afebc4fd`](https://github.com/Dancekey/vllm/pull/2/commits/afebc4fd0df39e6876f3f3793fc7a246872aabd1) | **消除高并发必现空窗**：NPU 算一步（300~600ms）期间 `EngineCore` 不接纳新请求、等算完才一口气塞队列发 `LOOKUP` 导致 100% 错失下一班车的现象 |
+| **功能组 B-6**<br>调度器步尾 20ms 等待内联 `LOOKUP` 回包二次挑选 | **🔗 跨仓依赖 `B-1`**<br>（`vllm#2` 依赖 `LMCache#2` C1） | `vllm#2` C2 [`1c67d158`](https://github.com/Dancekey/vllm/pull/2/commits/1c67d158bf1d96577be17d1220d8478ac9b45298)（直接读取 `LMCache#2` C1 的 `_inline_lookup_urls` 与 `_unacked_lookups`） | 消除本步算力预算未用满时，队头请求因内联 `LOOKUP` 刚差几毫秒在路上就被跳过、发走半空 batch 的现象 |
+| **功能组 B-7**<br>PP2 异步调度「纯空步」不占流水槽位 + 查询回包瞬间唤醒 | **🔗 跨三仓 3 笔强绑定**<br>（`LMCache` + `vllm` + `vllm-ascend`） | 1. `LMCache#2` C6 [`a2450805`](https://github.com/Dancekey/LMCache/pull/2/commits/a2450805469bc5e59d76b3efee19f0ecef836bc3)（LMCache 提供 `set_pp_lookup_wakeup` 门铃与 `is_idle_pp_step`）<br>2. `vllm-ascend#2` C1 [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce)（兄弟 `MooncakeConnector` 提供 `is_idle_pp_step`）<br>3. `vllm#2` C3 [`cc10be35`](https://github.com/Dancekey/vllm/pull/2/commits/cc10be358aab20cdae184e03275e11691dd339e8)（`EngineCore` 拦截纯空步留出 PP 槽位，等门铃一响 1ms 内重排发车） | 消除查询回包只需 `5.9ms`，但因 PP2 异步调度把 0-token 空步塞进流水槽位或死等几百 ms 旧 batch，导致回包在内存躺 `902ms` 才被消费的现象 |
 
 ```mermaid
 flowchart TD
   subgraph "第一组：适配 PP 绑定关系"
     A1_1["LMCache#1 C1 (af96748a): 策略钩子"] --> A1_2["LMCache#1 C2 (dd050819): 跨机PP拓扑 + 独立Namespace + Context钩子"]
-    ASC_1["LMCache-Ascend#1 C1 (8c494547): PinnedNpuCacheContext"] --> ASC_2["LMCache-Ascend#1 C2 (ac1e4c73): 自动挂载注册钩子"]
-    A1_2 <-->|"跨仓绑定 (功能组 A-1)"| ASC_2
+    ASC_1["LMCache-Ascend#1 C1 (6f46ec24): PinnedNpuCacheContext + 注册自动挂载"]
+    A1_2 <-->|"跨仓绑定 (功能组 A-1)"| ASC_1
     A2_1["LMCache#1 C3 (6968ceb8): Borrow底座 + 延迟放块对账"] -->|"同仓绑定 (功能组 A-2)"| A2_2["LMCache#1 C4 (74d230f3): 流绑定归还Borrow + 失源重算"]
   end
   subgraph "第二组：性能优化跨仓绑定关系"
-    B1_1["LMCache#2 C1 (130aecd3): lookup_with_result 合并一次返回"] -->|"递进绑定 (功能组 B-1)"| B1_2["LMCache#2 C2 (7c5b1c55): 单端见0立即短路"]
-    B1_1 -.->|"跨仓依赖 (功能组 B-5)"| V2_2["vllm#2 C2 (1c67d158): 步尾20ms等内联LOOKUP"]
-    B6_1["LMCache#2 C5 (a8377082): wakeup门铃 + 空步自检"] <-->|"三仓强绑定 (功能组 B-6)"| V2_3["vllm#2 C3 (cc10be35): EngineCore空步留槽等唤醒"]
-    VA_1["vllm-ascend#2 C1 (2e14cc84): Mooncake空步自检"] <-->|"三仓强绑定 (功能组 B-6)"| V2_3
+    B1_1["LMCache#2 C1 (ce86a164): lookup_with_result 合并一次返回"] -->|"递进绑定 (功能组 B-1)"| B1_2["LMCache#2 C2 (8bb646c5): 单端见0立即短路"]
+    B1_1 -.->|"跨仓依赖 (功能组 B-6)"| V2_2["vllm#2 C2 (1c67d158): 步尾20ms等内联LOOKUP"]
+    B7_1["LMCache#2 C6 (a2450805): wakeup门铃 + 空步自检"] <-->|"三仓强绑定 (功能组 B-7)"| V2_3["vllm#2 C3 (cc10be35): EngineCore空步留槽等唤醒"]
+    VA_1["vllm-ascend#2 C1 (2e14cc84): Mooncake空步自检"] <-->|"三仓强绑定 (功能组 B-7)"| V2_3
   end
 ```
 
@@ -189,53 +190,31 @@ flowchart TD
 
 ---
 
-## 1.2 `Dancekey/LMCache-Ascend` · [PR #1](https://github.com/Dancekey/LMCache-Ascend/pull/1)（共 2 个 Commit，合起来完成同一件事）
+## 1.2 `Dancekey/LMCache-Ascend` · [PR #1](https://github.com/Dancekey/LMCache-Ascend/pull/1)（仅 1 个纯净 Commit，已清理早期废弃过渡文件）
 
 ---
 
-### Commit 1/2：昇腾 NPU 块索引数组（`block_ids`）主机锁页内存（`pin_memory`）适配
-- **GitHub 单笔 Diff**：[`8c494547`](https://github.com/Dancekey/LMCache-Ascend/pull/1/commits/8c494547f2887505cd8bb9a524b866fd9f1c6f7f)
-- 🔗 **所属绑定组**：**【功能组 A-1】**（昇腾插件侧核心实现，与下一笔 `ac1e4c73` 合起来完成同一件事）
+### Commit 1/1：昇腾 NPU 块索引数组（`block_ids`）主机锁页内存（`pin_memory`）适配与注册自动挂载
+- **GitHub 单笔 Diff**：[`6f46ec24`](https://github.com/Dancekey/LMCache-Ascend/pull/1/commits/6f46ec24a34e3c04f2b4788a6359eaa692019ebb)
+- 🔗 **所属绑定组**：**【功能组 A-1】**（直接挂入 `LMCache#1` Commit 2 [`dd050819`](https://github.com/Dancekey/LMCache/pull/1/commits/dd0508190bb06a79ec049697a33a6e8ef017b2b8) 的 `device_spec.py` 注册钩子自动生效）
 
 #### ① 解决什么问题？
-消除 LMCache Server 往昇腾 NPU 显存通过 H2D 下发 `block_ids` 块索引小数组时，因源端使用普通未锁页内存触发隐式全流同步、把 Server 工作线程卡住数百毫秒导致后续 `STORE` / `RETRIEVE` 请求在 Server 侧严重积压的问题。
+消除 LMCache Server 往昇腾 NPU 显存通过 H2D 下发 `block_ids` 块索引小数组时，因源端使用普通未锁页内存触发隐式全流同步、把 Server 工作线程卡住数百毫秒导致后续 `STORE` / `RETRIEVE` 请求在 Server 侧严重积压的问题，并在原生 PP 注册时自动启用。
 
 #### ② 问题背景
 - 在 LMCache MP 模式下，vLLM 下发 NPU 计算指令走的是 Worker 进程的主计算流，而 LMCache Server 处理 `STORE` / `RETRIEVE` 走的是 Server 进程自己的工作线程与独立拷贝流：每次搬运 KV 前，Server 都要先把一张记录显存块编号的小数组 `block_ids` 通过 **H2D** 拷进 NPU 显存，交由 NPU 上的搬运算子按块号去拼装/拆解 KV。
 - 不同于 CUDA GPU 对小块未锁页内存会自动走内部锁页中转缓冲异步下发，昇腾 `torch_npu` 一旦发现源张量 `torch.frombuffer(flat)` 是**普通未锁页主机内存（Pageable Memory）**，无法直接走异步 DMA，会强制把整条缓存拷贝流做一次同步等待（`stream.synchronize()`）——而这条流上恰好挂着等前一个请求长 Prefill 算完的事件！结果拷几百字节的 `block_ids` 硬生生把 Server 线程卡死 **185~593 ms**，导致后续请求在 Server 队列里积压（等待高达 `409 ms`）发不到 NPU 上。
 
 #### ③ 修改方案
-新增 `PinnedNpuCacheContext.stage_block_ids()`，在 H2D 拷贝前调 `.pin_memory(device="npu")` 从 `torch_npu` 的主机锁页缓存池（小中转池）申请锁页内存：锁页内存可直接通过硬件 DMA 异步访问并由分配器自动保活至流事件完成，无需同步等待前序 Prefill，Server 线程下发耗时从数百毫秒降至 **`≤0.16 ms`**，使缓存存取与 NPU 计算真正并行。
+1. 新增 `PinnedNpuCacheContext.stage_block_ids()`，在 H2D 拷贝前调 `.pin_memory(device="npu")` 从 `torch_npu` 的主机锁页缓存池（小中转池）申请锁页内存：锁页内存可直接通过硬件 DMA 异步访问并由分配器自动保活至流事件完成，无需同步等待前序 Prefill，Server 线程下发耗时从数百毫秒降至 **`≤0.16 ms`**，使缓存存取与 NPU 计算真正并行；
+2. 插件导入时默认调用 `install_npu_registration_context()` 挂载到 `NpuDeviceSpec`，收到 PP 注册信息时自动返回 `PinnedNpuCacheContext`（已彻底移除早期不再使用的过渡版 `pp_stage_local.py` 与环境变量配置）。
 
-##### 📂 改动文件快速预览（除 `tests/` 外共 5 个文件，与 GitHub 左侧目录树同序）
-| 文件路径 | 动作 | 角色 | 这个文件改了什么 |
-| --- | :---: | :---: | --- |
-| `docs/mp_mode/customer_pp2_stage_local.md` | 新增 | 文档 | 双机 TP16/PP2 阶段本地缓存与 NPU 块索引锁页说明 |
-| `lmcache_ascend/__init__.py` | 修改 | 插件入口 | 在显式环境变量开启时调用 `install_npu_stage_pinning()` |
-| `lmcache_ascend/integration/vllm/pp_stage_local.py` | 新增 | 早期兼容 | 原生 PP 合入 `LMCache` 主仓前使用的过渡版显式 Connector（下一笔合入后已无需手动配置） |
-| `lmcache_ascend/v1/pp_stage_local_activation.py` | 新增 | 传递胶水 | 提供替换 `NpuDeviceSpec` Context 工厂函数的延迟加载辅助函数 |
-| `lmcache_ascend/v1/pp_stage_pinning.py` | 新增 | **★核心** | 实现 `PinnedNpuCacheContext.stage_block_ids()`：`torch.frombuffer(flat, dtype=torch.long).pin_memory(device="npu")` + `non_blocking=True` |
-
----
-
-### Commit 2/2：按原生 PP 注册元数据自动启用 `PinnedNpuCacheContext`
-- **GitHub 单笔 Diff**：[`ac1e4c73`](https://github.com/Dancekey/LMCache-Ascend/pull/1/commits/ac1e4c73bc3115d3b6b2179da31d9ccb4ebed28e)
-- 🔗 **所属绑定组**：**【功能组 A-1】**（直接对接 `LMCache#1` Commit 2 [`dd050819`](https://github.com/Dancekey/LMCache/pull/1/commits/dd0508190bb06a79ec049697a33a6e8ef017b2b8) 的 `device_spec.py` 钩子）
-
-#### ① 解决什么问题？
-让上一笔实现的 `PinnedNpuCacheContext` 在原生 PP 注册时自动挂载生效，彻底省去手动配环境变量或替换过渡 Connector 类名的繁琐配置。
-
-#### ② 问题背景
-Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（即 `LMCache#1` C2），当时只能靠显式环境变量或插件自定义 Connector 激活锁页；当主仓合入原生 PP 注册钩子 `select_pp_cache_context_factory` 后，昇腾插件只需挂入该钩子即可无缝自动生效。
-
-#### ③ 修改方案
-在 `lmcache_ascend/__init__.py` 导入插件时默认调用 `install_npu_registration_context()`，将 `_create_context_for_registration` 注册到 `NpuDeviceSpec` 上：只要收到 PP 注册请求（`registration_info is not None`），自动返回 `PinnedNpuCacheContext`。
-
-##### 📂 改动文件快速预览（共 2 个文件）
+##### 📂 改动文件快速预览（仅 3 个文件，共 90 行代码）
 | 文件路径 | 动作 | 角色 | 这个文件改了什么 |
 | --- | :---: | :---: | --- |
 | `lmcache_ascend/__init__.py` | 修改 | 插件入口 | 默认调用 `install_npu_registration_context()` 注册钩子 |
-| `lmcache_ascend/v1/pp_stage_local_activation.py` | 修改 | **★核心** | 实现 `_create_context_for_registration`：`registration_info` 非空时自动返回 `PinnedNpuCacheContext` |
+| `lmcache_ascend/v1/pp_stage_local_activation.py` | 新增 | **★核心胶水** | 实现 `_create_context_for_registration`：`registration_info` 非空时自动返回 `PinnedNpuCacheContext` |
+| `lmcache_ascend/v1/pp_stage_pinning.py` | 新增 | **★核心** | 实现 `PinnedNpuCacheContext.stage_block_ids()`：`torch.frombuffer(flat, dtype=torch.long).pin_memory(device="npu")` + `non_blocking=True` |
 
 ---
 ---
@@ -244,12 +223,12 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ---
 
-## 2.1 `Dancekey/LMCache` · [PR #2](https://github.com/Dancekey/LMCache/pull/2)（共 5 个 Commit）
+## 2.1 `Dancekey/LMCache` · [PR #2](https://github.com/Dancekey/LMCache/pull/2)（共 6 个 Commit）
 
 ---
 
-### Commit 1/5：将 `LOOKUP` 与 `STATUS` 合并一次返回（`lookup_with_result`，1-RTT）
-- **GitHub 单笔 Diff**：[`130aecd3`](https://github.com/Dancekey/LMCache/pull/2/commits/130aecd3089c63bfe84771c16db0cdfe3600d2d0)
+### Commit 1/6：将 `LOOKUP` 与 `STATUS` 合并一次返回（`lookup_with_result`，1-RTT）
+- **GitHub 单笔 Diff**：[`ce86a164`](https://github.com/Dancekey/LMCache/pull/2/commits/ce86a1648ffa0eae6508b2d0c53d023062c62083)
 - 🔗 **所属绑定组**：**【功能组 B-1】**（第 1 步主力修改；因改动了查询 RPC 协议交互，单独拆成一笔以便独立评审商榷；同时被 `vllm#2` C2 跨仓依赖）
 
 #### ① 解决什么问题？
@@ -274,8 +253,8 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ---
 
-### Commit 2/5：PP 多阶段查询单端见 `0` 立即短路推入计算队列（Early-Miss Short-Circuit）
-- **GitHub 单笔 Diff**：[`7c5b1c55`](https://github.com/Dancekey/LMCache/pull/2/commits/7c5b1c551238e133b4ce1fd365f4696ce1a7eb53)
+### Commit 2/6：PP 多阶段查询单端见 `0` 立即短路推入计算队列（Early-Miss Short-Circuit）
+- **GitHub 单笔 Diff**：[`8bb646c5`](https://github.com/Dancekey/LMCache/pull/2/commits/8bb646c5f63e8fe653f1f403c069fb1da6a262ab)
 - 🔗 **所属绑定组**：**【功能组 B-1】**（第 2 步，纯 PP 专属快速放行）
 
 #### ① 解决什么问题？
@@ -295,9 +274,32 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ---
 
-### Commit 3/5：【压测必现 160ms 卡点】PP1 写卡后台辅助流异步导出 IPC Event + 非写卡跳过建 Event
-- **GitHub 单笔 Diff**：[`8a01a66d`](https://github.com/Dancekey/LMCache/pull/2/commits/8a01a66dde35b1a67a99223f16c4d8aec263714f)
-- 🔗 **所属绑定组**：**【功能组 B-2】**（独立闭环皇冠级优化 Commit）
+### Commit 3/6：ZMQ 客户端出站分批流量控制（防止发包饿死收包）
+- **GitHub 单笔 Diff**：[`b635254b`](https://github.com/Dancekey/LMCache/pull/2/commits/b635254bba1fccf1fd99ab8b2fbc9514a56bf7d4)
+- 🔗 **所属绑定组**：**【功能组 B-2】**（独立纯净单 Commit，不含任何观测器噪音；配额阈值与更优线程方案归入第 3.1 节商榷）
+
+#### ① 解决什么问题？
+解决高并发下 `EngineCore` 一口气将积压的大量请求塞入 ZMQ 发送队列后，客户端唯一的轮询线程一直忙于清空发件箱，导致网卡缓冲区里早已到达的 `LOOKUP` 回包迟迟轮不到接收（单线程读饥饿 Read Starvation）的问题。
+
+#### ② 问题背景
+在 `mq.py` 的共享收发线程 `ClientPollingLoop._main_loop()` 中，每转一圈的顺序是“先调 `process_outbound_task()` 发包，再调 `process_inbound()` 收包”。原版 `process_outbound_task()` 是一个无上限循环，发件箱不掏空绝不退出——高并发突发写入上百条双端消息时，线程卡在发包步，明明已经顺着网线回来的前几条 `LOOKUP` 答案迟迟无法被拆开交给调度器。
+
+#### ③ 修改方案
+为 `MessageQueueClient` 增加可选分批配额 `outbound_batch_limit`（对应配置 `lmcache.mp.pp_control_outbound_budget`，默认 `0` 不限）：当设置正整数（如 `32`）时，每轮最多发送 `limit` 帧就主动停手让出线程去执行下面的 `process_inbound()` 收取回包，同时调用 `self._polling_loop.notify()` 自唤醒确保剩余待发消息在下一轮继续发出（客户端注销关闭时传 `max_tasks=0` 完整排空）。
+
+##### 📂 改动文件快速预览（除 `tests/` 外仅 4 个文件，纯核心逻辑）
+| 文件路径 | 动作 | 角色 | 这个文件改了什么 |
+| --- | :---: | :---: | --- |
+| `lmcache/integration/vllm/vllm_multi_process_adapter.py` | 修改 | 配置入口 | 新增 `pp_control_outbound_budget` 配置项并传给 `RequestClientFactory.create()` |
+| `lmcache/v1/multiprocess/transport/factory.py` | 修改 | 传递胶水 | 校验并将 `outbound_batch_limit` 透传给 ZMQ 客户端工厂 |
+| `lmcache/v1/multiprocess/transport/zmq_impl/__init__.py` | 修改 | 传递胶水 | 将 `outbound_batch_limit` 传给 `MessageQueueClient` |
+| `lmcache/v1/multiprocess/transport/zmq_impl/mq.py` | 修改 | **★核心** | `process_outbound_task()` 按 `outbound_batch_limit` 定量发送，满额让出线程收包并调 `_polling_loop.notify()` 续发 |
+
+---
+
+### Commit 4/6：【压测必现 160ms 卡点】PP1 写卡后台辅助流异步导出 IPC Event + 非写卡跳过建 Event
+- **GitHub 单笔 Diff**：[`b2f8df10`](https://github.com/Dancekey/LMCache/pull/2/commits/b2f8df10bc98b8eb9cee7ae15ae5f024c82fd1fa)
+- 🔗 **所属绑定组**：**【功能组 B-3】**（独立闭环皇冠级优化 Commit）
 
 #### ① 解决什么问题？
 消除双机高并发压测中 **PP1 写卡（16 号卡）Worker 进程主线程每步在提交 `STORE` 时原地同步阻塞高达 `160.33 ms`（导致整张 NPU 卡无法接下一批计算任务）** 的严重卡顿，同时省去每台另外 15 张非写卡每步白建无用硬件事件的开销。
@@ -324,9 +326,9 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ---
 
-### Commit 4/5：PP0 批量写缓存按 Batch 统一清理一次在途任务表 `_inflight_stores`
-- **GitHub 单笔 Diff**：[`6362804a`](https://github.com/Dancekey/LMCache/pull/2/commits/6362804acc6d9144ee51cb454c2f6c083c88e635)
-- 🔗 **所属绑定组**：**【功能组 B-3】**（独立单 Commit，局部微调项）
+### Commit 5/6：PP0 批量写缓存按 Batch 统一清理一次在途任务表 `_inflight_stores`
+- **GitHub 单笔 Diff**：[`467b5605`](https://github.com/Dancekey/LMCache/pull/2/commits/467b56056f3824a91da7fd4c63562dee1097dcd0)
+- 🔗 **所属绑定组**：**【功能组 B-4】**（独立单 Commit，局部微调项）
 
 #### ① 解决什么问题？
 消除 PP0 写卡（0 号卡）在一个 Batch 内批量提交多条 `STORE` 请求时，每交一条都全表重复扫描一遍在途任务列表询问硬件状态所带来的冗余 CPU 开销。
@@ -345,9 +347,9 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ---
 
-### Commit 5/5：暴露 PP 空步判定接口与查询完成唤醒门铃钩子
-- **GitHub 单笔 Diff**：[`a8377082`](https://github.com/Dancekey/LMCache/pull/2/commits/a8377082d7b313b8578fafc5906487b14403a6e6)
-- 🔗 **所属绑定组**：**【功能组 B-6 三仓强绑定】**（第 1 部分，必须与 `vllm#2` C3 [`cc10be35`](https://github.com/Dancekey/vllm/pull/2/commits/cc10be358aab20cdae184e03275e11691dd339e8) + `vllm-ascend#2` C1 [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce) 绑在一起看）
+### Commit 6/6：暴露 PP 空步判定接口与查询完成唤醒门铃钩子
+- **GitHub 单笔 Diff**：[`a2450805`](https://github.com/Dancekey/LMCache/pull/2/commits/a2450805469bc5e59d76b3efee19f0ecef836bc3)
+- 🔗 **所属绑定组**：**【功能组 B-7 三仓强绑定】**（第 1 部分，必须与 `vllm#2` C3 [`cc10be35`](https://github.com/Dancekey/vllm/pull/2/commits/cc10be358aab20cdae184e03275e11691dd339e8) + `vllm-ascend#2` C1 [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce) 绑在一起看）
 
 #### ① 解决什么问题？
 为 vLLM 调度进程（`EngineCore`）装上两个跨仓配合钩子：① 判断当前步 LMCache 是否没有任何实质读写/放块工作（`is_idle_pp_step`）；② 当 ZMQ 后台线程收到 `LOOKUP` 回包瞬间立刻按响门铃叫醒睡着的调度器（`set_pp_lookup_wakeup`）。
@@ -374,7 +376,7 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ### Commit 1/3：【高并发必现空窗】趁 NPU 计算上一步的等待空档提前接纳请求并发出 `LOOKUP`
 - **GitHub 单笔 Diff**：[`afebc4fd`](https://github.com/Dancekey/vllm/pull/2/commits/afebc4fd0df39e6876f3f3793fc7a246872aabd1)
-- 🔗 **所属绑定组**：**【功能组 B-4】**（引擎侧核心主力优化，与 `LMCache#2` C1 `lookup_with_result` 黄金搭档）
+- 🔗 **所属绑定组**：**【功能组 B-5】**（引擎侧核心主力优化，与 `LMCache#2` C1 `lookup_with_result` 黄金搭档）
 
 #### ① 解决什么问题？
 解决 NPU 执行上一步长 Prefill（300~600ms）期间，`EngineCore` 进程死等计算结果、完全不收门外新请求，导致等 NPU 算完才一口气把积压请求塞入队列发 `LOOKUP`、100% 赶不上当步发车的问题。
@@ -398,7 +400,7 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ### Commit 2/3：调度器步尾可选 20ms 等待内联 `LOOKUP` 回包与二次挑选
 - **GitHub 单笔 Diff**：[`1c67d158`](https://github.com/Dancekey/vllm/pull/2/commits/1c67d158bf1d96577be17d1220d8478ac9b45298)
-- 🔗 **所属绑定组**：**【功能组 B-5】**（可选开关项，跨仓依赖 `LMCache#2` Commit 1 [`130aecd3`](https://github.com/Dancekey/LMCache/pull/2/commits/130aecd3089c63bfe84771c16db0cdfe3600d2d0) 的内联查询结构）
+- 🔗 **所属绑定组**：**【功能组 B-6】**（可选开关项，跨仓依赖 `LMCache#2` Commit 1 [`ce86a164`](https://github.com/Dancekey/LMCache/pull/2/commits/ce86a1648ffa0eae6508b2d0c53d023062c62083) 的内联查询结构）
 
 #### ① 解决什么问题？
 当某一步排班首轮挑完后算力预算（`token_budget`）还有剩余，而等待队列队头请求刚发出的内联 `LOOKUP` 恰好在路上只差几毫秒就到时，避免直接发走半空 Batch 浪费当步算力并让该请求多等一整步。
@@ -418,7 +420,7 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ### Commit 3/3：PP2 异步调度遇到「纯空步」不白占流水槽位 + `LOOKUP` 回包瞬间唤醒发车
 - **GitHub 单笔 Diff**：[`cc10be35`](https://github.com/Dancekey/vllm/pull/2/commits/cc10be358aab20cdae184e03275e11691dd339e8)
-- 🔗 **所属绑定组**：**【功能组 B-6 三仓强绑定】**（引擎总控端，串联 `LMCache#2` C5 [`a8377082`](https://github.com/Dancekey/LMCache/pull/2/commits/a8377082d7b313b8578fafc5906487b14403a6e6) 与下方 `vllm-ascend#2` C1 [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce)）
+- 🔗 **所属绑定组**：**【功能组 B-7 三仓强绑定】**（引擎总控端，串联 `LMCache#2` C6 [`a2450805`](https://github.com/Dancekey/LMCache/pull/2/commits/a2450805469bc5e59d76b3efee19f0ecef836bc3) 与下方 `vllm-ascend#2` C1 [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce)）
 
 #### ① 解决什么问题？
 阻止 PP2 异步调度在“队列里所有请求都正在等跨机 `LOOKUP` 回包”时往宝贵的双槽流水线里塞入 `0-token` 空派工单，并在 `LOOKUP` 回包到达的 1ms 内瞬间唤醒调度器补发实心计算批次。
@@ -445,7 +447,7 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 
 ### Commit 1/1：`MooncakeConnectorMetadata` 空步判定配套接口
 - **GitHub 单笔 Diff**：[`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce)
-- 🔗 **所属绑定组**：**【功能组 B-6 三仓强绑定】**（第 3 块拼图，配合 `LMCache#2` C5 与 `vllm#2` C3）
+- 🔗 **所属绑定组**：**【功能组 B-7 三仓强绑定】**（第 3 块拼图，配合 `LMCache#2` C6 与 `vllm#2` C3）
 
 #### ① 解决什么问题？
 在 P 节点通过 `MultiConnector` 同时挂载 LMCache 和 Mooncake 时，让兄弟插件 `MooncakeConnectorMetadata` 也能回答当前步是否为空闲步，避免 `MultiConnector` 因保守兜底永远判定“非空步”而使上面的空步留槽优化失效。
@@ -460,3 +462,35 @@ Commit 1 刚开发时，`LMCache` 主仓还没有内化原生 PP 注册协议（
 | 文件路径 | 动作 | 角色 | 这个文件改了什么 |
 | --- | :---: | :---: | --- |
 | `vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py` | 修改 | **★跨仓配套** | 在 `MooncakeConnectorMetadata` 新增 `is_idle_pp_step()`：`return not (self.requests or self.requests_to_send or self.reqs_in_batch)` |
+
+
+---
+---
+
+# 第三大章：修改点检视与「有待商榷项」讨论专章
+
+> 本章节专门汇总你在审阅代码过程中提出的架构边界质疑与设计权衡（结合 `E:\work\ks-final\检视修改点\borrow机制.md` 与 `E:\work\ks-final\检视修改点\namespace机制.md`），明确区分**「哪些目前仍保留在本文档与 PR 中但有待商榷」**、**「哪些已经从本文档与 PR 中剔除没带上」**，方便后续对内技术评审或向社区拆分提交时直接拍板。
+
+---
+
+## 3.1 目前仍在本文档与 PR 中保留，但实现方式 / 边界拆分有待商榷的项（共 7 项）
+
+| 序号 | 修改项 | 当前所在 PR / Commit | 为什么有待商榷（你的核心判断） | 后续处置与拆分建议 |
+| :---: | --- | --- | --- | --- |
+| **1** | **五层 `pp_layout` 注册表单与独立 SHA-256 `cache_namespace`**<br>*(详见 `检视修改点/namespace机制.md`)* | `LMCache#1` **C2** [`dd050819`](https://github.com/Dancekey/LMCache/pull/1/commits/dd0508190bb06a79ec049697a33a6e8ef017b2b8) | 双机每机各跑一台本地 Server 时，如果只求跑通基础 PP 功能，其实只需改 `ParallelStrategy` 并在 `model_name` 后拼简单后缀（`__pp0` / `__pp1`）即可；这套 5 层结构 + SHA-256 编码（编码模型名、PP/TP size、层切分与 shape）解决的是**额外的跨机生产防呆问题**（防 URL 配重、Server 未重启改层数 41/37→39/39 读脏、16 卡半残启动）。 | 对内保留防呆价值；若向开源社区提 PR，可商榷拆分为**「极简拓扑路由版」**与**「阶段布局校验加固版」**两步。 |
+| **2** | **`Borrow`（`transfer_borrow`）显式内存借用生命周期**<br>*(详见 `检视修改点/borrow机制.md`)* | `LMCache#1` **C3** [`6968ceb8`](https://github.com/Dancekey/LMCache/pull/1/commits/6968ceb8fe833693c170d09d7a8ec1d24465e82a)<br>+ **C4** [`74d230f3`](https://github.com/Dancekey/LMCache/pull/1/commits/74d230f34e68cacca2b99c6ac241dfd3a875c091) | 原有 `legacy` 300s `TTLLock` 设计本身是合理的——如果 `LOOKUP` 后排队太久，**应该解决排队和调度瓶颈，而不是引入一套永不自动超时的内存机制来逃避超时**（且 `Borrow` 依赖设备完成回调，设备异常时有长期占池不释放的风险）。`Borrow` 唯一不可替代的价值仅在于“将保护期与实际设备 H2D 完成事件绑定以消除异步读取释放竞争”，**绝不应成为 PP 适配的强制必选项**。 | 当前代码已保持默认 `legacy`、`transfer_borrow` 仅作可选策略，且 `LMCache#2` 查询快路径已解耦不再强制要求开启 `Borrow`。向社区提交时建议**将 C3/C4 从 PP 基础适配 PR 中完全剥离**，独立评审并补齐活跃 Borrow 监控。 |
+| **3** | **ZMQ 错误帧直返（`lmcache.pp.error.v1`）与 `_delay_free_req_ids` 异步 STORE 对账** | `LMCache#1` **C2** [`dd050819`](https://github.com/Dancekey/LMCache/pull/1/commits/dd0508190bb06a79ec049697a33a6e8ef017b2b8)<br>+ **C3** [`6968ceb8`](https://github.com/Dancekey/LMCache/pull/1/commits/6968ceb8fe833693c170d09d7a8ec1d24465e82a) | 这两项**本质上都跟 PP 适配没直接关系，属于对原有通用 LMCache MP Mode 的修复/优化**：① 原版 ZMQ 服务端报错不回帧、客户端要傻等 300s 超时才上报；② 原版开启保存后不管请求有没有真发 `STORE` 都一律扣留显存块，缺少 Scheduler↔Worker 的 `_delay_free_req_ids` 名单对账。只是在双机 PP 测试中暴露出来顺手修了。 | 向社区提交时，建议从 PP 适配包中拆出，作为**两个独立的通用 MP Mode Bugfix 小 PR** 先行合入。 |
+| **4** | **`lookup_with_result` 将 `LOOKUP` 与 `STATUS` 合并一次返回** | `LMCache#2` **C1** [`ce86a164`](https://github.com/Dancekey/LMCache/pull/2/commits/ce86a1648ffa0eae6508b2d0c53d023062c62083) | ① 该问题并非 PP 专属，**只要是高并发场景（包括单机 TP 高压测试），整个 MP Mode 都有同样毛病**（建议先去上游社区核实相关 Issue）；② 把两趟 RPC 合为一趟改动了查询协议与调度交互逻辑，属于较大改动，目前挂在 `pp_query_fastpath` 下只是为了保守隔离影响面。 | 已在 `LMCache#2` 单独拆为第 1 笔独立 Commit；向社区推进时应摘掉 `PP>1` 门禁，作为**通用纯 L1 MP 单往返快路径**单独商榷（同样适用于 `vllm#2` C1 前向等待期提前收请求发 `LOOKUP`）。 |
+| **5** | **ZMQ 出站流量控制配额（`outbound_batch_limit` / 经验值 `32`）** | `LMCache#2` **C3** [`b635254b`](https://github.com/Dancekey/LMCache/pull/2/commits/b635254bba1fccf1fd99ab8b2fbc9514a56bf7d4) | 解决单线程 `ClientPollingLoop` 突发发包饿死收包在机制上确实有效，但**配额具体大小（如 `32`）属于静态经验值需要调试**；且该问题同样是整个通用 MP Mode 的通病。 | 已剥离所有观测器噪音单独作为 `LMCache#2` C3 保留；向社区推进时可商榷**更体面的无参数解法**（例如收包端循环非阻塞收空，或将收、发拆到独立线程）。 |
+| **6** | **PP0 按批清理 `_inflight_stores` 与调度器步尾 `20ms` 等待二次挑选** | `LMCache#2` **C5** [`467b5605`](https://github.com/Dancekey/LMCache/pull/2/commits/467b56056f3824a91da7fd4c63562dee1097dcd0)<br>+ `vllm#2` **C2** [`1c67d158`](https://github.com/Dancekey/vllm/pull/2/commits/1c67d158bf1d96577be17d1220d8478ac9b45298) | ① PP0 按批清理单 Batch 仅省 `0.51 ms`，5000 条压测端到端 P90 无明显收益；② 调度器步尾等 `20ms` 带有静态经验参数色彩，最后正式压测组已关闭该开关。 | 如果希望进一步追求极致精简，这两笔微调/开关项在最终发版或上推时也可随时拿掉。 |
+| **7** | **三仓强绑定的 PP2 纯空步留槽 + 查询回包唤醒门铃** | `LMCache#2` **C6** [`a2450805`](https://github.com/Dancekey/LMCache/pull/2/commits/a2450805469bc5e59d76b3efee19f0ecef836bc3)<br>+ `vllm#2` **C3** [`cc10be35`](https://github.com/Dancekey/vllm/pull/2/commits/cc10be358aab20cdae184e03275e11691dd339e8)<br>+ `vllm-ascend#2` **C1** [`2e14cc84`](https://github.com/Dancekey/vllm-ascend/pull/2/commits/2e14cc8433dde86ccdebee9ccb9a3734de60b7ce) | 针对“回包 `5.9ms` 到达却在内存干躺 `902ms`”机制设计清晰，但横跨 `LMCache`、`vllm`、`vllm-ascend` 三仓耦合，且目前属于**单测已过、尚未完成双机正式 5000 条压测验收**的候选方案。 | 目前默认关闭（需 `KS_VLLM_PP_EMPTY_STEP_REFILL=1` 显式开启），待补齐双机正式压测数据后再定去留。 |
+
+---
+
+## 3.2 已经从本文档正章与 GitHub PR 中彻底剔除（没带上）的项（共 3 类）
+
+| 序号 | 已剔除项 | 原先位置 | 为什么决定剔除不带上 |
+| :---: | --- | --- | --- |
+| **1** | **早期过渡版插件 Connector（`pp_stage_local.py`）与环境变量激活分支** | 原 `LMCache-Ascend#1` C1（已移除） | 原生 PP 注册钩子合入主仓后，该过渡文件与 `LMCACHE_ASCEND_PP_STAGE_LOCAL` 环境变量已 **100% 废弃不再使用**，直接清理后昇腾侧仅剩 3 个文件 90 行纯净代码。 |
+| **2** | **单端独立推进 `STATUS` 与 `pp_wait_observer` 阶段观测器** | 原 `LMCache#2` C1（已移除） | 有了 `lookup_with_result`（首包合并返回）后，纯内存 L1 已无需发送第 2 趟 `STATUS`，单端推进逻辑在纯 L1 下闲置；`pp_wait_observer.py` 属于定位期临时统计代码，不混入核心 PR。 |
+| **3** | **热 APC 短尾巴本地直算绕过（`apc_local_suffix_tokens`）** | 原 `LMCache#2` C5（已移除） | ① 静态词数阈值很难界定“什么是少、什么是多”，无法动态评估高并发满载时重算对 NPU 算力的挤占；② 会导致监控上外部 LMCache 恢复数直接归零（5000 条里 4999 条绕过）；③ 5000 条真机压测实证为**负收益**（TTFT P90 从基线 `1760.51 ms` 退化至 `1891.05 ms`）。 |
